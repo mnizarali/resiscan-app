@@ -42,9 +42,10 @@ export default function CameraScanner({
 
   const scannerRef = useRef<Html5QrcodeInstance | null>(null);
   const onDetectedRef = useRef(onDetected);
-  const lastScanRef = useRef<{ code: string; time: number }>({
+  const lastScanRef = useRef<{ code: string; time: number; anyTime: number }>({
     code: "",
     time: 0,
+    anyTime: 0,
   });
   const isMountedRef = useRef(true);
 
@@ -136,20 +137,13 @@ export default function CameraScanner({
           // Fallback menggunakan facingMode environment
         }
 
+        // Batasi ke format barcode resi pengiriman agar decoding ringan & tidak hang di HP
         const formatsToSupport = [
           Html5QrcodeSupportedFormats.CODE_128,
           Html5QrcodeSupportedFormats.CODE_39,
-          Html5QrcodeSupportedFormats.CODE_93,
-          Html5QrcodeSupportedFormats.CODABAR,
-          Html5QrcodeSupportedFormats.EAN_13,
-          Html5QrcodeSupportedFormats.EAN_8,
           Html5QrcodeSupportedFormats.ITF,
-          Html5QrcodeSupportedFormats.UPC_A,
-          Html5QrcodeSupportedFormats.UPC_E,
+          Html5QrcodeSupportedFormats.EAN_13,
           Html5QrcodeSupportedFormats.QR_CODE,
-          Html5QrcodeSupportedFormats.DATA_MATRIX,
-          Html5QrcodeSupportedFormats.AZTEC,
-          Html5QrcodeSupportedFormats.PDF_417,
         ];
 
         const instance = new Html5Qrcode(containerId, {
@@ -159,13 +153,13 @@ export default function CameraScanner({
         scannerRef.current = instance;
 
         const cameraConfig: string | MediaTrackConstraints = deviceIdToUse
-          ? deviceIdToUse
+          ? { deviceId: { exact: deviceIdToUse } }
           : { facingMode: "environment" };
 
         await instance.start(
           cameraConfig,
           {
-            fps: 12,
+            fps: 8,
             qrbox: (viewfinderWidth, viewfinderHeight) => {
               const width = Math.min(
                 Math.floor(viewfinderWidth * 0.84),
@@ -181,21 +175,43 @@ export default function CameraScanner({
               };
             },
             aspectRatio: compact ? 1.5 : 1.333334,
+            videoConstraints: deviceIdToUse
+              ? {
+                  deviceId: { exact: deviceIdToUse },
+                  width: { ideal: 1280 },
+                  height: { ideal: 720 },
+                }
+              : {
+                  facingMode: "environment",
+                  width: { ideal: 1280 },
+                  height: { ideal: 720 },
+                },
           },
           (decodedText) => {
             const now = Date.now();
             const normalized = decodedText.trim().toUpperCase();
             if (!normalized) return;
 
-            // Cegah pembacaan berulang pada frame yang sama dalam 1.8 detik
+            // Jeda minimal 550ms antar semua scan agar main thread mobile tidak padat
+            if (now - lastScanRef.current.anyTime < 550) {
+              return;
+            }
+
+            // Cegah pembacaan berulang pada barcode yang sama dalam 2.5 detik
             if (
               lastScanRef.current.code === normalized &&
-              now - lastScanRef.current.time < 1800
+              now - lastScanRef.current.time < 2500
             ) {
               return;
             }
-            lastScanRef.current = { code: normalized, time: now };
-            onDetectedRef.current(decodedText);
+            lastScanRef.current = { code: normalized, time: now, anyTime: now };
+
+            // Jalankan di macrotask terpisah agar loop frame kamera html5-qrcode tidak terblokir
+            setTimeout(() => {
+              if (isMountedRef.current) {
+                onDetectedRef.current(decodedText);
+              }
+            }, 0);
           },
           () => {
             // Abaikan frame tanpa barcode
@@ -209,8 +225,8 @@ export default function CameraScanner({
 
         setIsScanning(true);
         checkTorchSupport(instance);
-        // iOS Safari sering menjeda AudioContext setelah kamera (getUserMedia) aktif
-        void syncAudioAfterCameraStart();
+        // Sinkronkan status AudioContext setelah kamera aktif tanpa blocking
+        syncAudioAfterCameraStart();
       } catch (err) {
         const msg =
           err instanceof Error

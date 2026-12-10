@@ -91,6 +91,14 @@ function WorkspaceContent() {
     null
   );
 
+  useEffect(() => {
+    return () => {
+      if (cameraStatusTimerRef.current) {
+        clearTimeout(cameraStatusTimerRef.current);
+      }
+    };
+  }, []);
+
   const flashCameraStatus = useCallback((nextStatus: CameraScanStatus) => {
     if (cameraStatusTimerRef.current) {
       clearTimeout(cameraStatusTimerRef.current);
