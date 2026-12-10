@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import AuditLostScanModal from "@/components/AuditLostScanModal";
 import AudioUnlockBanner from "@/components/AudioUnlockBanner";
-import CameraScanner from "@/components/CameraScanner";
+import CameraScanner, { CameraScanStatus } from "@/components/CameraScanner";
 import { triggerScanFeedbackAudio, unlockBrowserAudio } from "@/lib/audio";
 import { formatDateTimeID, formatTimeWIB } from "@/lib/batch-utils";
 import {
@@ -86,6 +86,22 @@ function WorkspaceContent() {
 
   // Banner Feedback (Success / Declined / Error)
   const [feedback, setFeedback] = useState<ScanFeedbackState | null>(null);
+  const [cameraStatus, setCameraStatus] = useState<CameraScanStatus>("idle");
+  const cameraStatusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+
+  const flashCameraStatus = useCallback((nextStatus: CameraScanStatus) => {
+    if (cameraStatusTimerRef.current) {
+      clearTimeout(cameraStatusTimerRef.current);
+    }
+    setCameraStatus(nextStatus);
+    if (nextStatus !== "idle") {
+      cameraStatusTimerRef.current = setTimeout(() => {
+        setCameraStatus("idle");
+      }, 2200);
+    }
+  }, []);
 
   // Locking & Delete states
   const [isLocking, setIsLocking] = useState<boolean>(false);
@@ -191,6 +207,7 @@ function WorkspaceContent() {
 
         if (duplicate) {
           triggerScanFeedbackAudio({ type: "declined" });
+          flashCameraStatus("failed");
           setFeedback({
             status: "declined",
             resiNumber: cleanResi,
@@ -223,6 +240,7 @@ function WorkspaceContent() {
         );
 
         triggerScanFeedbackAudio({ type: "success", courier: detectedCourier });
+        flashCameraStatus("success");
         setFeedback({
           status: "success",
           resiNumber: savedItem.resi_number,
@@ -231,6 +249,7 @@ function WorkspaceContent() {
           timestamp: Date.now(),
         });
       } catch (err) {
+        flashCameraStatus("failed");
         setFeedback({
           status: "error",
           resiNumber: cleanResi,
@@ -244,7 +263,7 @@ function WorkspaceContent() {
         inFlightResiRef.current.delete(cleanResi);
       }
     },
-    [selectedBatch]
+    [flashCameraStatus, selectedBatch]
   );
 
   const handleManualSubmit = async (e: React.FormEvent) => {
@@ -552,16 +571,14 @@ function WorkspaceContent() {
           role="status"
           aria-live="assertive"
           className={`rounded-2xl p-4 sm:p-5 border-2 shadow-sm transition-all ${
-            feedback.status === "declined"
+            feedback.status === "declined" || feedback.status === "error"
               ? "bg-red-600 text-white border-red-700"
-              : feedback.status === "success"
-                ? "bg-emerald-600 text-white border-emerald-700"
-                : "bg-amber-50 text-amber-900 border-amber-300"
+              : "bg-emerald-600 text-white border-emerald-700"
           }`}
         >
           <div className="flex items-start gap-3">
             <div className="shrink-0 mt-0.5">
-              {feedback.status === "declined" ? (
+              {feedback.status === "declined" || feedback.status === "error" ? (
                 <AlertOctagon className="w-7 h-7 text-white" />
               ) : (
                 <CheckCircle2 className="w-7 h-7" />
@@ -666,6 +683,7 @@ function WorkspaceContent() {
               onDetected={handleProcessResi}
               disabled={selectedBatch.is_locked}
               paused={isAuditModalOpen}
+              scanStatus={cameraStatus}
             />
           </div>
         </section>

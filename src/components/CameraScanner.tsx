@@ -16,12 +16,15 @@ interface CameraDevice {
   label: string;
 }
 
+export type CameraScanStatus = "idle" | "success" | "failed";
+
 interface CameraScannerProps {
   onDetected: (decodedText: string) => void;
   disabled?: boolean;
   paused?: boolean;
   autoStart?: boolean;
   compact?: boolean;
+  scanStatus?: CameraScanStatus;
 }
 
 type Html5QrcodeInstance = import("html5-qrcode").Html5Qrcode;
@@ -32,6 +35,7 @@ export default function CameraScanner({
   paused = false,
   autoStart = false,
   compact = false,
+  scanStatus = "idle",
 }: CameraScannerProps) {
   const rawId = useId();
   const containerId = `resiscan-cam-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
@@ -376,7 +380,29 @@ export default function CameraScanner({
       )}
 
       {/* Viewport Video Kamera */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-950">
+      <div
+        className={`relative overflow-hidden rounded-2xl bg-slate-950 transition-all duration-150 ${
+          scanStatus === "failed"
+            ? "border-4 border-red-500 ring-4 ring-red-500/35 scanner-state-failed"
+            : scanStatus === "success"
+              ? "border-4 border-emerald-500 ring-4 ring-emerald-500/35 scanner-state-success"
+              : "border border-slate-200"
+        }`}
+      >
+        {isScanning && scanStatus !== "idle" && (
+          <div
+            className={`pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1 rounded-full text-xs font-extrabold tracking-wide uppercase shadow-md ${
+              scanStatus === "failed"
+                ? "bg-red-600 text-white"
+                : "bg-emerald-600 text-white"
+            }`}
+          >
+            {scanStatus === "failed"
+              ? "GAGAL • SUDAH DI-SCAN"
+              : "BERHASIL DI-SCAN"}
+          </div>
+        )}
+
         <div
           id={containerId}
           className={`w-full ${

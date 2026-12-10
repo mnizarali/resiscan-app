@@ -74,8 +74,8 @@ export default function SettingsPage() {
       playBeep(modeToTest);
       speakText(
         modeToTest === "success"
-          ? "Shopee, JNT, JNT Cargo"
-          : "Declined, sudah discan"
+          ? "Es pe eks, Je en te, Je en te kargo"
+          : "Tetot, sudah di sken"
       );
       setAudioStatusMsg(
         modeToTest === "success"
@@ -150,9 +150,9 @@ export default function SettingsPage() {
               )}
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Mengucapkan nama kurir otomatis (<em>&ldquo;Shopee&rdquo;</em>,{" "}
-              <em>&ldquo;JNT&rdquo;</em>, <em>&ldquo;JNT Cargo&rdquo;</em>) atau{" "}
-              <em>&ldquo;Declined, sudah discan&rdquo;</em> via Web Speech API.
+              Mengucapkan nama kurir otomatis (<em>&ldquo;Es pe eks&rdquo;</em>,{" "}
+              <em>&ldquo;Je en te&rdquo;</em>, <em>&ldquo;Je en te kargo&rdquo;</em>) atau{" "}
+              <em>&ldquo;Tetot, sudah di sken&rdquo;</em> via Web Speech API.
             </p>
           </button>
 

@@ -28,11 +28,11 @@ export function detectCourierFromResi(resi: string): DetectedCourier {
 export function getCourierSpeechLabel(courier: DetectedCourier): string {
   switch (courier) {
     case "SPX":
-      return "Shopee";
+      return "Es pe eks";
     case "CARGO":
-      return "JNT Cargo";
+      return "Je en te kargo";
     case "JNT":
-      return "JNT";
+      return "Je en te";
   }
 }
 

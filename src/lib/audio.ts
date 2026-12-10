@@ -142,9 +142,7 @@ function pickIndonesianVoice(): SpeechSynthesisVoice | null {
   const voices = window.speechSynthesis.getVoices();
   if (!voices || voices.length === 0) return null;
   return (
-    voices.find((v) => v.lang.toLowerCase().startsWith("id")) ??
-    voices.find((v) => v.lang.toLowerCase().startsWith("en")) ??
-    null
+    voices.find((v) => v.lang.toLowerCase().startsWith("id")) ?? null
   );
 }
 
@@ -276,7 +274,7 @@ export function triggerScanFeedbackAudio(
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     if (result.type === "declined") {
       void playBeep("declined");
-      speakText("Declined, sudah discan");
+      speakText("Tetot, sudah di sken");
     } else {
       void playBeep("success");
       speakText(getCourierSpeechLabel(result.courier));

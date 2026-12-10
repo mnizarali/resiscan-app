@@ -14,3 +14,12 @@ body {
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+/* Override warna indikator bracket barcode html5-qrcode */
+.scanner-state-failed #qr-shaded-region > div {
+  background-color: #ef4444 !important;
+}
+
+.scanner-state-success #qr-shaded-region > div {
+  background-color: #22c55e !important;
+}
