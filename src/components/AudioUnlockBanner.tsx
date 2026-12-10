@@ -15,20 +15,25 @@ export default function AudioUnlockBanner() {
 
   useEffect(() => {
     setUnlocked(isAudioUnlocked());
-    const unsub = subscribeAudioUnlock(() => {
-      setUnlocked(true);
+    const unsub = subscribeAudioUnlock((isNowUnlocked) => {
+      setUnlocked(isNowUnlocked);
+      if (!isNowUnlocked) {
+        // Jika iOS Safari menjeda audio setelah kamera aktif, tampilkan lagi banner unlock
+        setDismissed(false);
+        setJustUnlocked(false);
+      }
     });
     return unsub;
   }, []);
 
   if (dismissed) return null;
 
-  if (justUnlocked) {
+  if (justUnlocked && unlocked) {
     return (
       <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm text-emerald-800">
         <div className="flex items-center gap-2 font-semibold">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>Audio &amp; Suara Kurir siap digunakan!</span>
+          <span>Audio &amp; Suara Kurir aktif!</span>
         </div>
         <button
           type="button"
@@ -59,10 +64,10 @@ export default function AudioUnlockBanner() {
           <Volume2 className="w-4 h-4" />
         </div>
         <div className="text-xs sm:text-sm text-amber-950">
-          <p className="font-bold">Aktifkan Audio Browser Mobile</p>
+          <p className="font-bold">Aktifkan Audio Browser Mobile (iOS / Android)</p>
           <p className="text-amber-800 text-xs">
-            Beberapa browser HP memblokir suara otomatis sebelum ada sentuhan
-            pertama.
+            Ketuk <strong>Aktifkan Suara</strong> setelah kamera menyala, lalu
+            pastikan mode senyap (Silent Switch) HP tidak aktif &amp; volume media naik.
           </p>
         </div>
       </div>

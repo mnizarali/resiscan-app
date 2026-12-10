@@ -348,7 +348,7 @@ export default function DashboardPage() {
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 shadow-sm transition-colors shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Batch Baru</span>
+            <span>Batch Baru</span>
           </button>
         </div>
 

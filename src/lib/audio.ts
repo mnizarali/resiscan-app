@@ -4,19 +4,37 @@ import { DetectedCourier } from "@/types/resiscan";
 
 let sharedAudioCtx: AudioContext | null = null;
 let audioUnlockedInSession = false;
-const unlockListeners = new Set<() => void>();
+let activeUtterance: SpeechSynthesisUtterance | null = null;
+let speakTimer: ReturnType<typeof setTimeout> | null = null;
+const unlockListeners = new Set<(unlocked: boolean) => void>();
 
-function notifyUnlockListeners(): void {
+function setPlaybackAudioSession(): void {
+  if (typeof navigator === "undefined") return;
+  try {
+    const nav = navigator as Navigator & {
+      audioSession?: { type: string };
+    };
+    if (nav.audioSession && nav.audioSession.type !== "playback") {
+      nav.audioSession.type = "playback";
+    }
+  } catch {
+    // Abaikan di browser yang tidak mendukung navigator.audioSession
+  }
+}
+
+function notifyUnlockListeners(unlocked: boolean): void {
   unlockListeners.forEach((cb) => {
     try {
-      cb();
+      cb(unlocked);
     } catch {
       // noop
     }
   });
 }
 
-export function subscribeAudioUnlock(cb: () => void): () => void {
+export function subscribeAudioUnlock(
+  cb: (unlocked: boolean) => void
+): () => void {
   unlockListeners.add(cb);
   return () => {
     unlockListeners.delete(cb);
@@ -25,10 +43,10 @@ export function subscribeAudioUnlock(cb: () => void): () => void {
 
 export function isAudioUnlocked(): boolean {
   if (typeof window === "undefined") return true;
-  if (audioUnlockedInSession && sharedAudioCtx?.state === "running") {
-    return true;
+  if (sharedAudioCtx) {
+    return audioUnlockedInSession && sharedAudioCtx.state === "running";
   }
-  return audioUnlockedInSession && !sharedAudioCtx;
+  return audioUnlockedInSession;
 }
 
 function getAudioContext(): AudioContext | null {
@@ -41,16 +59,48 @@ function getAudioContext(): AudioContext | null {
 
   if (!sharedAudioCtx) {
     sharedAudioCtx = new AudioCtx();
-  }
-  if (sharedAudioCtx.state === "suspended") {
-    sharedAudioCtx.resume().catch(() => {});
+    sharedAudioCtx.onstatechange = () => {
+      if (!sharedAudioCtx) return;
+      if (sharedAudioCtx.state === "running") {
+        audioUnlockedInSession = true;
+        notifyUnlockListeners(true);
+      } else {
+        notifyUnlockListeners(false);
+      }
+    };
   }
   return sharedAudioCtx;
 }
 
-export function playBeep(type: "success" | "declined"): void {
+async function ensureAudioContextRunning(): Promise<AudioContext | null> {
+  setPlaybackAudioSession();
   const ctx = getAudioContext();
-  if (!ctx) return;
+  if (!ctx) return null;
+
+  if ((ctx.state as string) !== "running") {
+    try {
+      await ctx.resume();
+    } catch {
+      // iOS Safari bisa menolak resume di luar user gesture jika belum unlock
+    }
+  }
+  return ctx;
+}
+
+export async function syncAudioAfterCameraStart(): Promise<void> {
+  setPlaybackAudioSession();
+  const ctx = await ensureAudioContextRunning();
+  if (ctx && ctx.state === "running") {
+    audioUnlockedInSession = true;
+    notifyUnlockListeners(true);
+  } else {
+    notifyUnlockListeners(false);
+  }
+}
+
+export async function playBeep(type: "success" | "declined"): Promise<void> {
+  const ctx = await ensureAudioContextRunning();
+  if (!ctx || ctx.state !== "running") return;
 
   try {
     const now = ctx.currentTime;
@@ -59,25 +109,25 @@ export function playBeep(type: "success" | "declined"): void {
       const gain = ctx.createGain();
       osc.type = "sine";
       osc.frequency.setValueAtTime(1046.5, now); // C6 crisp beep
-      gain.gain.setValueAtTime(0.18, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      gain.gain.setValueAtTime(0.35, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.15);
+      osc.stop(now + 0.16);
     } else {
       // Double low-buzz warning beep for declined/duplicate
-      [0, 0.16].forEach((offset) => {
+      [0, 0.17].forEach((offset) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = "sawtooth";
         osc.frequency.setValueAtTime(240, now + offset);
-        gain.gain.setValueAtTime(0.18, now + offset);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.13);
+        gain.gain.setValueAtTime(0.32, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.14);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(now + offset);
-        osc.stop(now + offset + 0.14);
+        osc.stop(now + offset + 0.15);
       });
     }
   } catch {
@@ -85,31 +135,81 @@ export function playBeep(type: "success" | "declined"): void {
   }
 }
 
-export function speakText(text: string): void {
+function pickIndonesianVoice(): SpeechSynthesisVoice | null {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    return null;
+  }
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices || voices.length === 0) return null;
+  return (
+    voices.find((v) => v.lang.toLowerCase().startsWith("id")) ??
+    voices.find((v) => v.lang.toLowerCase().startsWith("en")) ??
+    null
+  );
+}
+
+export function speakText(text: string, immediate = false): void {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
     return;
   }
 
+  setPlaybackAudioSession();
+
   try {
+    if (speakTimer) {
+      clearTimeout(speakTimer);
+      speakTimer = null;
+    }
+
+    const wasBusy =
+      window.speechSynthesis.speaking || window.speechSynthesis.pending;
+
     // Wajib cancel antrean suara sebelumnya agar tidak menumpuk saat scan cepat
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "id-ID";
-    utterance.rate = 1.08;
-    utterance.pitch = 1.0;
-    utterance.volume = 1.0;
-    window.speechSynthesis.speak(utterance);
+
+    const runSpeak = () => {
+      try {
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = "id-ID";
+        const voice = pickIndonesianVoice();
+        if (voice) utterance.voice = voice;
+        utterance.rate = 1.05;
+        utterance.pitch = 1.0;
+        utterance.volume = 1.0;
+        // Simpan referensi di module-level agar tidak di-GC di tengah suara oleh Safari iOS
+        activeUtterance = utterance;
+        utterance.onend = () => {
+          if (activeUtterance === utterance) activeUtterance = null;
+        };
+        utterance.onerror = () => {
+          if (activeUtterance === utterance) activeUtterance = null;
+        };
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        // noop
+      }
+    };
+
+    // Pada iOS WebKit, memanggil speak() tepat setelah cancel() yang masih aktif
+    // sering membuat utterance baru ikut terbatalkan; jeda 60ms mengatasi bug tersebut.
+    if (wasBusy && !immediate) {
+      speakTimer = setTimeout(runSpeak, 60);
+    } else {
+      runSpeak();
+    }
   } catch {
     // Abaikan error speechSynthesis di browser tertentu
   }
 }
 
 export function unlockBrowserAudio(withConfirmationSound = false): boolean {
+  setPlaybackAudioSession();
   let unlocked = false;
+
   const ctx = getAudioContext();
   if (ctx) {
     try {
-      if (ctx.state === "suspended") {
+      if ((ctx.state as string) !== "running") {
         ctx.resume().catch(() => {});
       }
       const osc = ctx.createOscillator();
@@ -118,7 +218,7 @@ export function unlockBrowserAudio(withConfirmationSound = false): boolean {
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start();
-      osc.stop(ctx.currentTime + 0.02);
+      osc.stop(ctx.currentTime + 0.03);
       unlocked = true;
     } catch {
       // noop
@@ -127,10 +227,22 @@ export function unlockBrowserAudio(withConfirmationSound = false): boolean {
 
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     try {
-      window.speechSynthesis.cancel();
-      const silentUtterance = new SpeechSynthesisUtterance("");
-      silentUtterance.volume = 0;
-      window.speechSynthesis.speak(silentUtterance);
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
+      // iOS Safari mengabaikan utterance kosong "", gunakan minimal spasi/kata singkat
+      if (withConfirmationSound) {
+        const settings = getAppSettings();
+        if (settings.voiceMode === "tts") {
+          speakText("Audio aktif", true);
+        }
+      } else {
+        const warmUp = new SpeechSynthesisUtterance(" ");
+        warmUp.lang = "id-ID";
+        warmUp.volume = 0.01;
+        activeUtterance = warmUp;
+        window.speechSynthesis.speak(warmUp);
+      }
       unlocked = true;
     } catch {
       // noop
@@ -139,13 +251,9 @@ export function unlockBrowserAudio(withConfirmationSound = false): boolean {
 
   if (unlocked) {
     audioUnlockedInSession = true;
-    notifyUnlockListeners();
+    notifyUnlockListeners(true);
     if (withConfirmationSound) {
-      const settings = getAppSettings();
-      playBeep("success");
-      if (settings.voiceMode === "tts") {
-        speakText("Audio aktif");
-      }
+      void playBeep("success");
     }
   }
 
@@ -160,20 +268,20 @@ export function triggerScanFeedbackAudio(
   const settings = getAppSettings();
 
   if (settings.voiceMode === "beep") {
-    playBeep(result.type === "declined" ? "declined" : "success");
+    void playBeep(result.type === "declined" ? "declined" : "success");
     return;
   }
 
   // Mode TTS Suara Kurir
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     if (result.type === "declined") {
-      playBeep("declined");
+      void playBeep("declined");
       speakText("Declined, sudah discan");
     } else {
-      playBeep("success");
+      void playBeep("success");
       speakText(getCourierSpeechLabel(result.courier));
     }
   } else {
-    playBeep(result.type === "declined" ? "declined" : "success");
+    void playBeep(result.type === "declined" ? "declined" : "success");
   }
 }

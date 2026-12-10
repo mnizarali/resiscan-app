@@ -9,7 +9,7 @@ import {
   RefreshCw,
   Video,
 } from "lucide-react";
-import { unlockBrowserAudio } from "@/lib/audio";
+import { syncAudioAfterCameraStart, unlockBrowserAudio } from "@/lib/audio";
 
 interface CameraDevice {
   id: string;
@@ -205,6 +205,8 @@ export default function CameraScanner({
 
         setIsScanning(true);
         checkTorchSupport(instance);
+        // iOS Safari sering menjeda AudioContext setelah kamera (getUserMedia) aktif
+        void syncAudioAfterCameraStart();
       } catch (err) {
         const msg =
           err instanceof Error
