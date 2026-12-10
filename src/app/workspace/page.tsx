@@ -27,7 +27,6 @@ import {
   Volume2,
 } from "lucide-react";
 import AuditLostScanModal from "@/components/AuditLostScanModal";
-import AudioUnlockBanner from "@/components/AudioUnlockBanner";
 import CameraScanner, { CameraScanStatus } from "@/components/CameraScanner";
 import { triggerScanFeedbackAudio, unlockBrowserAudio } from "@/lib/audio";
 import { formatDateTimeID, formatTimeWIB } from "@/lib/batch-utils";
@@ -459,9 +458,6 @@ function WorkspaceContent() {
           {pageError}
         </div>
       )}
-
-      {/* Banner Audio Unlock Helper untuk Browser Mobile */}
-      <AudioUnlockBanner />
 
       {/* Header Batch Aktif & Tombol Aksi */}
       <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">

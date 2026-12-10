@@ -11,7 +11,6 @@ import {
   Volume2,
   Waves,
 } from "lucide-react";
-import AudioUnlockBanner from "@/components/AudioUnlockBanner";
 import {
   playBeep,
   speakText,
@@ -105,9 +104,6 @@ export default function SettingsPage() {
           </span>
         )}
       </div>
-
-      {/* Audio Unlock Helper Banner */}
-      <AudioUnlockBanner />
 
       {/* 1. Mode Suara */}
       <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
