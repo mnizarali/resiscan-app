@@ -20,26 +20,24 @@ import {
 } from "lucide-react";
 import CreateBatchModal from "@/components/CreateBatchModal";
 import { formatDateTimeID, formatTimeWIB } from "@/lib/batch-utils";
+import { getCourierBadgeLabel } from "@/lib/scanner-utils";
 import { getDashboardData, searchResiGlobal } from "@/lib/storage";
 import {
   Batch,
   BatchWithCount,
-  CourierFilter,
   DailyStats,
   DetectedCourier,
   ResiSearchResult,
 } from "@/types/resiscan";
 
-function getCourierBadgeClass(courier: CourierFilter | DetectedCourier): string {
+function getCourierBadgeClass(courier: DetectedCourier): string {
   switch (courier) {
     case "SPX":
       return "bg-orange-50 text-orange-700 border-orange-200";
     case "JNT":
-      return "bg-rose-50 text-rose-700 border-rose-200";
-    case "CARGO":
       return "bg-emerald-50 text-emerald-700 border-emerald-200";
-    default:
-      return "bg-slate-100 text-slate-700 border-slate-200";
+    case "CARGO":
+      return "bg-red-50 text-red-700 border-red-200";
   }
 }
 
@@ -183,7 +181,7 @@ export default function DashboardPage() {
                               res.item.detected_courier
                             )}`}
                           >
-                            {res.item.detected_courier}
+                            {getCourierBadgeLabel(res.item.detected_courier)}
                           </span>
                         </div>
                         <p className="text-xs text-slate-600 font-medium">
@@ -291,12 +289,12 @@ export default function DashboardPage() {
               <span className="text-xs sm:text-sm font-semibold text-slate-500">
                 J&amp;T (JX/JY)
               </span>
-              <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
                 <Truck className="w-5 h-5" />
               </div>
             </div>
             <div className="mt-3">
-              <span className="text-2xl sm:text-3xl font-extrabold text-rose-600">
+              <span className="text-2xl sm:text-3xl font-extrabold text-emerald-600">
                 {todayStats.jnt}
               </span>
               <span className="ml-1.5 text-xs text-slate-500 font-medium">
@@ -305,18 +303,18 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Kartu 4: JNT Cargo */}
+          {/* Kartu 4: J&T Cargo */}
           <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col justify-between">
             <div className="flex items-center justify-between">
               <span className="text-xs sm:text-sm font-semibold text-slate-500">
-                JNT Cargo
+                J&amp;T Cargo
               </span>
-              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <div className="w-9 h-9 rounded-xl bg-red-50 text-red-600 flex items-center justify-center">
                 <Container className="w-5 h-5" />
               </div>
             </div>
             <div className="mt-3">
-              <span className="text-2xl sm:text-3xl font-extrabold text-emerald-600">
+              <span className="text-2xl sm:text-3xl font-extrabold text-red-600">
                 {todayStats.cargo}
               </span>
               <span className="ml-1.5 text-xs text-slate-500 font-medium">
@@ -382,7 +380,7 @@ export default function DashboardPage() {
               className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 shadow-sm transition-colors"
             >
               <Plus className="w-4 h-4" />
-              <span>+ Batch Baru</span>
+              <span>Batch Baru</span>
             </button>
           </div>
         ) : (
@@ -396,14 +394,6 @@ export default function DashboardPage() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-md text-xs font-bold border ${getCourierBadgeClass(
-                          batch.courier_filter
-                        )}`}
-                      >
-                        {batch.courier_filter}
-                      </span>
-
                       {batch.is_locked ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
                           <Lock className="w-3 h-3" />

@@ -1,5 +1,3 @@
-import { CourierFilter } from "@/types/resiscan";
-
 const HARI_INDONESIA = [
   "Minggu",
   "Senin",
@@ -10,64 +8,17 @@ const HARI_INDONESIA = [
   "Sabtu",
 ];
 
-export type TimeShift = "PAGI" | "SIANG" | "SORE" | "MALAM";
-
 /**
- * Menentukan waktu shift sesuai spesifikasi PRD:
- * Pagi: 05-10, Siang: 11-14, Sore: 15-17, Malam: 18-04
+ * Menghasilkan judul batch otomatis dengan format sederhana:
+ * Hari, dd/mm/yyyy
  */
-export function getTimeShift(date: Date = new Date()): TimeShift {
-  const hour = date.getHours();
-  if (hour >= 5 && hour <= 10) return "PAGI";
-  if (hour >= 11 && hour <= 14) return "SIANG";
-  if (hour >= 15 && hour <= 17) return "SORE";
-  return "MALAM";
-}
-
-export function formatCourierLabel(courier: CourierFilter): string {
-  return courier === "Lainnya" ? "LAINNYA" : courier;
-}
-
-/**
- * Menghasilkan judul batch otomatis dengan format:
- * Hari, dd/mm/yyyy, [PAGI/SIANG/SORE/MALAM], [KURIR]
- */
-export function generateAutoBatchTitle(
-  courier: CourierFilter,
-  date: Date = new Date()
-): string {
+export function generateAutoBatchTitle(date: Date = new Date()): string {
   const hari = HARI_INDONESIA[date.getDay()];
   const dd = String(date.getDate()).padStart(2, "0");
   const mm = String(date.getMonth() + 1).padStart(2, "0");
   const yyyy = date.getFullYear();
-  const shift = getTimeShift(date);
-  const courierText = formatCourierLabel(courier);
 
-  return `${hari}, ${dd}/${mm}/${yyyy}, ${shift}, ${courierText}`;
-}
-
-/**
- * Memperbarui bagian kurir pada judul batch ketika dropdown kurir diganti,
- * tetap mempertahankan edit manual pengguna jika ada.
- */
-export function updateCourierInBatchTitle(
-  currentTitle: string,
-  newCourier: CourierFilter,
-  referenceDate: Date = new Date()
-): string {
-  const trimmed = currentTitle.trim();
-  if (!trimmed) {
-    return generateAutoBatchTitle(newCourier, referenceDate);
-  }
-
-  const newLabel = formatCourierLabel(newCourier);
-  const suffixRegex = /,\s*(SPX|JNT|LAINNYA|Lainnya)\s*$/i;
-
-  if (suffixRegex.test(trimmed)) {
-    return trimmed.replace(suffixRegex, `, ${newLabel}`);
-  }
-
-  return `${trimmed}, ${newLabel}`;
+  return `${hari}, ${dd}/${mm}/${yyyy}`;
 }
 
 export function isTodayLocal(isoString: string, now: Date = new Date()): boolean {

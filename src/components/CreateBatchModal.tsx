@@ -1,14 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Clock, PackagePlus, RotateCcw, Truck, X } from "lucide-react";
-import {
-  generateAutoBatchTitle,
-  getTimeShift,
-  updateCourierInBatchTitle,
-} from "@/lib/batch-utils";
+import { CalendarDays, PackagePlus, RotateCcw, X } from "lucide-react";
+import { generateAutoBatchTitle } from "@/lib/batch-utils";
 import { createBatch } from "@/lib/storage";
-import { Batch, CourierFilter } from "@/types/resiscan";
+import { Batch } from "@/types/resiscan";
 
 interface CreateBatchModalProps {
   isOpen: boolean;
@@ -16,54 +12,26 @@ interface CreateBatchModalProps {
   onCreated: (newBatch: Batch) => void;
 }
 
-const COURIER_OPTIONS: { value: CourierFilter; label: string }[] = [
-  { value: "SPX", label: "SPX (Shopee Express)" },
-  { value: "JNT", label: "JNT (J&T Express / Cargo)" },
-  { value: "Lainnya", label: "Lainnya" },
-];
-
 export default function CreateBatchModal({
   isOpen,
   onClose,
   onCreated,
 }: CreateBatchModalProps) {
-  const [courier, setCourier] = useState<CourierFilter>("SPX");
   const [title, setTitle] = useState<string>("");
-  const [isManuallyEdited, setIsManuallyEdited] = useState<boolean>(false);
-  const [referenceDate, setReferenceDate] = useState<Date>(new Date());
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
-      const now = new Date();
-      const defaultCourier: CourierFilter = "SPX";
-      setReferenceDate(now);
-      setCourier(defaultCourier);
-      setTitle(generateAutoBatchTitle(defaultCourier, now));
-      setIsManuallyEdited(false);
+      setTitle(generateAutoBatchTitle(new Date()));
       setErrorMsg(null);
     }
   }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const handleCourierChange = (newCourier: CourierFilter) => {
-    setCourier(newCourier);
-    const now = new Date();
-    setReferenceDate(now);
-    if (!isManuallyEdited) {
-      setTitle(generateAutoBatchTitle(newCourier, now));
-    } else {
-      setTitle((prev) => updateCourierInBatchTitle(prev, newCourier, now));
-    }
-  };
-
   const handleResetAutoTitle = () => {
-    const now = new Date();
-    setReferenceDate(now);
-    setTitle(generateAutoBatchTitle(courier, now));
-    setIsManuallyEdited(false);
+    setTitle(generateAutoBatchTitle(new Date()));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -78,7 +46,7 @@ export default function CreateBatchModal({
     try {
       const created = await createBatch({
         title: title.trim(),
-        courier_filter: courier,
+        courier_filter: "SEMUA",
       });
       onCreated(created);
       onClose();
@@ -90,8 +58,6 @@ export default function CreateBatchModal({
       setIsSubmitting(false);
     }
   };
-
-  const currentShift = getTimeShift(referenceDate);
 
   return (
     <div
@@ -115,7 +81,7 @@ export default function CreateBatchModal({
                 Tambah Batch Serah Terima Baru
               </h2>
               <p className="text-xs text-slate-500">
-                Judul otomatis menyesuaikan waktu perangkat ({currentShift})
+                1 batch untuk semua kurir (SPX, J&amp;T, &amp; J&amp;T Cargo)
               </p>
             </div>
           </div>
@@ -136,33 +102,6 @@ export default function CreateBatchModal({
               {errorMsg}
             </div>
           )}
-
-          {/* Dropdown Pilih Kurir */}
-          <div>
-            <label
-              htmlFor="batch-courier"
-              className="block text-sm font-semibold text-slate-700 mb-1.5"
-            >
-              Pilih Kurir
-            </label>
-            <div className="relative">
-              <Truck className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <select
-                id="batch-courier"
-                value={courier}
-                onChange={(e) =>
-                  handleCourierChange(e.target.value as CourierFilter)
-                }
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-              >
-                {COURIER_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.value} — {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
 
           {/* Input Judul Batch Otomatis & Bisa Diedit */}
           <div>
@@ -186,19 +125,16 @@ export default function CreateBatchModal({
               id="batch-title"
               type="text"
               value={title}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                setIsManuallyEdited(true);
-              }}
-              placeholder="Hari, dd/mm/yyyy, SHIFT, KURIR"
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Hari, dd/mm/yyyy"
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               required
             />
             <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500">
-              <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <CalendarDays className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span>
-                Format waktu: Pagi (05-10), Siang (11-14), Sore (15-17), Malam
-                (18-04). Bisa diedit manual.
+                Format otomatis: Hari, dd/mm/yyyy. Bisa langsung diedit manual
+                bila diperlukan.
               </span>
             </p>
           </div>

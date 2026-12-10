@@ -41,9 +41,20 @@ export function getCourierDisplayName(courier: DetectedCourier): string {
     case "SPX":
       return "SPX (Shopee)";
     case "CARGO":
-      return "JNT Cargo";
+      return "J&T Cargo";
     case "JNT":
       return "J&T Express";
+  }
+}
+
+export function getCourierBadgeLabel(courier: DetectedCourier): string {
+  switch (courier) {
+    case "SPX":
+      return "SPX";
+    case "CARGO":
+      return "J&T Cargo";
+    case "JNT":
+      return "J&T";
   }
 }
 

@@ -22,9 +22,11 @@ import {
   ScanBarcode,
   ScanLine,
   ScanSearch,
+  Search,
   ShieldCheck,
   Trash2,
   Volume2,
+  X,
 } from "lucide-react";
 import AuditLostScanModal from "@/components/AuditLostScanModal";
 import CameraScanner, { CameraScanStatus } from "@/components/CameraScanner";
@@ -33,6 +35,7 @@ import { formatDateTimeID, formatTimeWIB } from "@/lib/batch-utils";
 import {
   detectCourierFromResi,
   exportBatchItemsToCSV,
+  getCourierBadgeLabel,
   getCourierDisplayName,
   normalizeResi,
 } from "@/lib/scanner-utils";
@@ -59,9 +62,9 @@ function getCourierBadgeClass(courier: DetectedCourier): string {
     case "SPX":
       return "bg-orange-50 text-orange-700 border-orange-200";
     case "JNT":
-      return "bg-rose-50 text-rose-700 border-rose-200";
-    case "CARGO":
       return "bg-emerald-50 text-emerald-700 border-emerald-200";
+    case "CARGO":
+      return "bg-red-50 text-red-700 border-red-200";
   }
 }
 
@@ -110,10 +113,11 @@ function WorkspaceContent() {
     }
   }, []);
 
-  // Locking & Delete states
+  // Locking, Delete & History Search states
   const [isLocking, setIsLocking] = useState<boolean>(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isAuditModalOpen, setIsAuditModalOpen] = useState<boolean>(false);
+  const [historySearchQuery, setHistorySearchQuery] = useState<string>("");
   const [activeSettingsSummary, setActiveSettingsSummary] = useState<{
     voiceMode: string;
     duplicateScope: string;
@@ -149,6 +153,7 @@ function WorkspaceContent() {
 
       if (targetBatch) {
         setSelectedBatch(targetBatch);
+        setHistorySearchQuery("");
         const batchItems = await getScannedItemsByBatch(targetBatch.id);
         setItems(batchItems);
       } else {
@@ -178,6 +183,25 @@ function WorkspaceContent() {
     }
     return counts;
   }, [items]);
+
+  // Filter cepat riwayat scan di batch aktif
+  const filteredHistoryItems = useMemo(() => {
+    const indexed = items.map((item, idx) => ({
+      item,
+      sequenceNumber: items.length - idx,
+    }));
+    const q = historySearchQuery.trim().toLowerCase();
+    if (!q) return indexed;
+
+    return indexed.filter(({ item }) => {
+      const label = getCourierBadgeLabel(item.detected_courier).toLowerCase();
+      return (
+        item.resi_number.toLowerCase().includes(q) ||
+        item.detected_courier.toLowerCase().includes(q) ||
+        label.includes(q)
+      );
+    });
+  }, [historySearchQuery, items]);
 
   const handleProcessResi = useCallback(
     async (rawCode: string) => {
@@ -464,9 +488,6 @@ function WorkspaceContent() {
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
           <div className="space-y-2 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="px-2.5 py-0.5 rounded-md text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                Filter: {selectedBatch.courier_filter}
-              </span>
               {selectedBatch.is_locked ? (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
                   <Lock className="w-3 h-3" />
@@ -549,19 +570,19 @@ function WorkspaceContent() {
               {batchBreakdown.spx}
             </span>
           </div>
-          <div className="rounded-xl bg-rose-50/70 border border-rose-200/70 px-3 py-2 text-center">
-            <span className="block text-[11px] font-semibold text-rose-700">
+          <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/70 px-3 py-2 text-center">
+            <span className="block text-[11px] font-semibold text-emerald-700">
               J&amp;T
             </span>
-            <span className="text-lg sm:text-xl font-extrabold text-rose-700">
+            <span className="text-lg sm:text-xl font-extrabold text-emerald-700">
               {batchBreakdown.jnt}
             </span>
           </div>
-          <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/70 px-3 py-2 text-center">
-            <span className="block text-[11px] font-semibold text-emerald-700">
-              Cargo
+          <div className="rounded-xl bg-red-50/70 border border-red-200/70 px-3 py-2 text-center">
+            <span className="block text-[11px] font-semibold text-red-700">
+              J&amp;T Cargo
             </span>
-            <span className="text-lg sm:text-xl font-extrabold text-emerald-700">
+            <span className="text-lg sm:text-xl font-extrabold text-red-700">
               {batchBreakdown.cargo}
             </span>
           </div>
@@ -679,7 +700,7 @@ function WorkspaceContent() {
                 </h2>
               </div>
               <span className="text-[11px] font-medium text-slate-500">
-                SPX • J&amp;T • Cargo
+                SPX • J&amp;T • J&amp;T Cargo
               </span>
             </div>
 
@@ -694,14 +715,43 @@ function WorkspaceContent() {
 
         {/* Kolom Kanan: Daftar Resi Ter-scan di Batch Ini */}
         <section className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
-          <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Box className="w-4 h-4 text-indigo-600" />
-              <h2 className="text-sm font-bold text-slate-900">
-                Riwayat Scan Batch Ini ({items.length})
-              </h2>
+          <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Box className="w-4 h-4 text-indigo-600" />
+                <h2 className="text-sm font-bold text-slate-900">
+                  Riwayat Scan Batch Ini ({items.length})
+                </h2>
+              </div>
+              <span className="text-xs text-slate-500">
+                {historySearchQuery.trim()
+                  ? `${filteredHistoryItems.length} dari ${items.length} cocok`
+                  : "Terbaru di atas"}
+              </span>
             </div>
-            <span className="text-xs text-slate-500">Terbaru di atas</span>
+
+            {items.length > 0 && (
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={historySearchQuery}
+                  onChange={(e) => setHistorySearchQuery(e.target.value)}
+                  placeholder="Cari resi atau kurir (SPX / J&T / Cargo)..."
+                  className="w-full pl-9 pr-9 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                />
+                {historySearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setHistorySearchQuery("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                    aria-label="Bersihkan filter riwayat scan"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {items.length === 0 ? (
@@ -715,9 +765,20 @@ function WorkspaceContent() {
                 untuk merekam serah terima.
               </p>
             </div>
+          ) : filteredHistoryItems.length === 0 ? (
+            <div className="p-8 text-center text-sm text-slate-500 flex-1 flex flex-col items-center justify-center">
+              <Search className="w-7 h-7 text-slate-300 mb-2" />
+              <p className="font-semibold text-slate-700">
+                Tidak ada resi yang cocok
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                Pencarian &ldquo;{historySearchQuery.trim()}&rdquo; tidak
+                ditemukan di batch ini.
+              </p>
+            </div>
           ) : (
             <ul className="divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
-              {items.map((item, idx) => (
+              {filteredHistoryItems.map(({ item, sequenceNumber }) => (
                 <li
                   key={item.id}
                   className="px-4 sm:px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors"
@@ -725,7 +786,7 @@ function WorkspaceContent() {
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-semibold text-slate-400 w-6">
-                        #{items.length - idx}
+                        #{sequenceNumber}
                       </span>
                       <span className="font-mono font-bold text-sm text-slate-900 break-all">
                         {item.resi_number}
@@ -735,7 +796,7 @@ function WorkspaceContent() {
                           item.detected_courier
                         )}`}
                       >
-                        {item.detected_courier}
+                        {getCourierBadgeLabel(item.detected_courier)}
                       </span>
                     </div>
                     <div className="pl-8 flex items-center gap-1.5 text-xs text-slate-500">

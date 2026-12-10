@@ -28,7 +28,7 @@ import {
 } from "@/lib/audit-utils";
 import { formatDateTimeID, formatTimeWIB } from "@/lib/batch-utils";
 import { extractResiFromPdfFile } from "@/lib/pdf-extractor";
-import { normalizeResi } from "@/lib/scanner-utils";
+import { getCourierBadgeLabel, normalizeResi } from "@/lib/scanner-utils";
 import { checkDuplicateResi } from "@/lib/storage";
 import { Batch, ResiSearchResult, ScannedItem } from "@/types/resiscan";
 
@@ -568,7 +568,7 @@ export default function AuditLostScanModal({
                                 {item.resi_number}
                               </span>
                               <span className="px-1.5 py-0.5 rounded bg-white border border-amber-200 text-[10px] font-bold text-amber-900 shrink-0">
-                                {item.detected_courier}
+                                {getCourierBadgeLabel(item.detected_courier)}
                               </span>
                             </li>
                           ))}

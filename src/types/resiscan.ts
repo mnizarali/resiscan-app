@@ -1,4 +1,4 @@
-export type CourierFilter = "SPX" | "JNT" | "Lainnya";
+export type CourierFilter = "SEMUA" | "SPX" | "JNT" | "Lainnya";
 
 export type DetectedCourier = "SPX" | "JNT" | "CARGO";
 
