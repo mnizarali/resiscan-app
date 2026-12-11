@@ -290,7 +290,7 @@ export default function DashboardPage() {
                 J&amp;T (JX/JY)
               </span>
               <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                <Truck className="w-5 h-5" />
+                <Container className="w-5 h-5" />
               </div>
             </div>
             <div className="mt-3">
@@ -310,7 +310,7 @@ export default function DashboardPage() {
                 J&amp;T Cargo
               </span>
               <div className="w-9 h-9 rounded-xl bg-red-50 text-red-600 flex items-center justify-center">
-                <Container className="w-5 h-5" />
+                <Truck className="w-5 h-5" />
               </div>
             </div>
             <div className="mt-3">
