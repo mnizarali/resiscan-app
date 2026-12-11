@@ -4,9 +4,11 @@ import { DetectedCourier } from "@/types/resiscan";
 
 let sharedAudioCtx: AudioContext | null = null;
 let audioUnlockedInSession = false;
+let ttsUnlockedInSession = false;
 let activeUtterance: SpeechSynthesisUtterance | null = null;
 let speakTimer: ReturnType<typeof setTimeout> | null = null;
 let cachedIdVoice: SpeechSynthesisVoice | null | undefined = undefined;
+let voicesListenerAttached = false;
 const unlockListeners = new Set<(unlocked: boolean) => void>();
 
 function notifyUnlockListeners(unlocked: boolean): void {
@@ -68,8 +70,6 @@ export function syncAudioAfterCameraStart(): void {
   if (ctx.state === "running") {
     audioUnlockedInSession = true;
     notifyUnlockListeners(true);
-  } else {
-    notifyUnlockListeners(false);
   }
 }
 
@@ -122,24 +122,43 @@ export function playBeep(type: "success" | "declined"): void {
   }
 }
 
-function pickIndonesianVoice(): SpeechSynthesisVoice | null {
+function resolveIndonesianVoice(): SpeechSynthesisVoice | null {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
     return null;
-  }
-  if (cachedIdVoice !== undefined) {
-    return cachedIdVoice;
   }
   try {
     const voices = window.speechSynthesis.getVoices();
     if (!voices || voices.length === 0) {
       return null;
     }
-    cachedIdVoice =
-      voices.find((v) => v.lang.toLowerCase().startsWith("id")) ?? null;
-    return cachedIdVoice;
+    return voices.find((v) => v.lang.toLowerCase().startsWith("id")) ?? null;
   } catch {
     return null;
   }
+}
+
+function pickIndonesianVoice(): SpeechSynthesisVoice | null {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    return null;
+  }
+  if (!voicesListenerAttached) {
+    voicesListenerAttached = true;
+    try {
+      window.speechSynthesis.onvoiceschanged = () => {
+        cachedIdVoice = resolveIndonesianVoice();
+      };
+    } catch {
+      // noop
+    }
+  }
+  if (cachedIdVoice !== undefined) {
+    return cachedIdVoice;
+  }
+  const found = resolveIndonesianVoice();
+  if (found) {
+    cachedIdVoice = found;
+  }
+  return found;
 }
 
 export function speakText(text: string, delayMs = 0): void {
@@ -156,7 +175,6 @@ export function speakText(text: string, delayMs = 0): void {
     const isBusy =
       window.speechSynthesis.speaking || window.speechSynthesis.pending;
 
-    // Hanya panggil cancel() jika memang ada antrean aktif agar tidak memicu bug hang di iOS WebKit
     if (isBusy) {
       window.speechSynthesis.cancel();
     }
@@ -216,17 +234,18 @@ export function unlockBrowserAudio(withConfirmationSound = false): boolean {
     }
   }
 
-  // Jangan pernah speak(" ") kosong di iOS Safari karena dapat membuat antrean TTS macet;
-  // cukup bunyikan kata singkat saat user menekan tombol tes/unlock.
-  if (
-    withConfirmationSound &&
-    typeof window !== "undefined" &&
-    "speechSynthesis" in window
-  ) {
+  // Penting untuk Chrome Android & iOS Safari:
+  // speechSynthesis WAJIB dipanggil sinkron di dalam klik/sentuhan user pertama
+  // dengan kata nyata (bukan string kosong) agar TTS terbuka untuk seluruh sesi.
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
     const settings = getAppSettings();
     if (settings.voiceMode === "tts") {
-      speakText("Audio aktif");
+      if (withConfirmationSound || !ttsUnlockedInSession) {
+        speakText(withConfirmationSound ? "Audio aktif" : "Siap", 0);
+        ttsUnlockedInSession = true;
+      }
     }
+    unlocked = true;
   }
 
   if (unlocked) {
@@ -257,10 +276,10 @@ export function triggerScanFeedbackAudio(
     if (result.type === "declined") {
       // Putar bunyi "Te-tot" terlebih dahulu, lalu ucapkan "Sudah di sken"
       playBeep("declined");
-      speakText("Sudah di sken", 260);
+      speakText("Sudah di sken", 250);
     } else {
       playBeep("success");
-      speakText(getCourierSpeechLabel(result.courier), 90);
+      speakText(getCourierSpeechLabel(result.courier), 0);
     }
   } else {
     playBeep(result.type === "declined" ? "declined" : "success");

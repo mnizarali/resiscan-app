@@ -111,39 +111,20 @@ export default function CameraScanner({
 
         if (!isMountedRef.current) return;
 
-        // Deteksi daftar kamera untuk switcher
-        let deviceIdToUse = explicitCameraId || selectedCameraId;
-        try {
-          const devices = await Html5Qrcode.getCameras();
-          if (isMountedRef.current && devices.length > 0) {
-            setCameras(
-              devices.map((d, index) => ({
-                id: d.id,
-                label: d.label || `Kamera ${index + 1}`,
-              }))
-            );
-            if (!deviceIdToUse) {
-              // Prioritaskan kamera belakang jika ada label back/rear/environment
-              const rearCam = devices.find((d) =>
-                /back|rear|environment/i.test(d.label)
-              );
-              if (rearCam) {
-                deviceIdToUse = rearCam.id;
-                setSelectedCameraId(rearCam.id);
-              }
-            }
-          }
-        } catch {
-          // Fallback menggunakan facingMode environment
-        }
+        const deviceIdToUse = explicitCameraId || selectedCameraId;
 
-        // Batasi ke format barcode resi pengiriman agar decoding ringan & tidak hang di HP
         const formatsToSupport = [
           Html5QrcodeSupportedFormats.CODE_128,
           Html5QrcodeSupportedFormats.CODE_39,
-          Html5QrcodeSupportedFormats.ITF,
+          Html5QrcodeSupportedFormats.CODE_93,
+          Html5QrcodeSupportedFormats.CODABAR,
           Html5QrcodeSupportedFormats.EAN_13,
+          Html5QrcodeSupportedFormats.EAN_8,
+          Html5QrcodeSupportedFormats.ITF,
+          Html5QrcodeSupportedFormats.UPC_A,
+          Html5QrcodeSupportedFormats.UPC_E,
           Html5QrcodeSupportedFormats.QR_CODE,
+          Html5QrcodeSupportedFormats.DATA_MATRIX,
         ];
 
         const instance = new Html5Qrcode(containerId, {
@@ -152,14 +133,17 @@ export default function CameraScanner({
         });
         scannerRef.current = instance;
 
+        // Gunakan { facingMode: "environment" } secara default agar iOS Safari & Chrome Android
+        // memilih lensa utama otomatis (tidak salah memilih ultra-wide atau double-open getCameras)
         const cameraConfig: string | MediaTrackConstraints = deviceIdToUse
-          ? { deviceId: { exact: deviceIdToUse } }
+          ? deviceIdToUse
           : { facingMode: "environment" };
 
         await instance.start(
           cameraConfig,
           {
-            fps: 8,
+            fps: 10,
+            disableFlip: true,
             qrbox: (viewfinderWidth, viewfinderHeight) => {
               const width = Math.min(
                 Math.floor(viewfinderWidth * 0.84),
@@ -175,17 +159,6 @@ export default function CameraScanner({
               };
             },
             aspectRatio: compact ? 1.5 : 1.333334,
-            videoConstraints: deviceIdToUse
-              ? {
-                  deviceId: { exact: deviceIdToUse },
-                  width: { ideal: 1280 },
-                  height: { ideal: 720 },
-                }
-              : {
-                  facingMode: "environment",
-                  width: { ideal: 1280 },
-                  height: { ideal: 720 },
-                },
           },
           (decodedText) => {
             const now = Date.now();
@@ -225,8 +198,27 @@ export default function CameraScanner({
 
         setIsScanning(true);
         checkTorchSupport(instance);
-        // Sinkronkan status AudioContext setelah kamera aktif tanpa blocking
         syncAudioAfterCameraStart();
+
+        // Ambil daftar kamera setelah stream aktif (tanpa membuka getUserMedia kedua)
+        try {
+          if (navigator.mediaDevices?.enumerateDevices) {
+            const allDevices = await navigator.mediaDevices.enumerateDevices();
+            const videoInputs = allDevices.filter(
+              (d) => d.kind === "videoinput" && d.deviceId
+            );
+            if (isMountedRef.current && videoInputs.length > 0) {
+              setCameras(
+                videoInputs.map((d, index) => ({
+                  id: d.deviceId,
+                  label: d.label || `Kamera ${index + 1}`,
+                }))
+              );
+            }
+          }
+        } catch {
+          // Abaikan jika enumerateDevices tidak tersedia
+        }
       } catch (err) {
         const msg =
           err instanceof Error
